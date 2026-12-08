@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BrowserRAG Studio — Free Client-Side RAG with Transformers.js</title>
+    <meta
+      name="description"
+      content="Zero-backend Retrieval-Augmented Generation (RAG) running 100% in your browser using Transformers.js, Web Workers, and hybrid semantic search."
+    />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">⚡</div>
+          <div>
+            <h1>BrowserRAG Studio</h1>
+            <p class="subtitle">
+              100% Client-Side Retrieval-Augmented Generation · Transformers.js + Web Workers
+            </p>
+          </div>
+        </div>
+        <div class="status-group">
+          <span id="embedderBadge" class="badge badge-idle">Embedder: Standby</span>
+          <span id="indexBadge" class="badge badge-neutral">0 docs · 0 chunks</span>
+        </div>
+      </header>
+
+      <div id="progressBanner" class="progress-banner hidden" role="status" aria-live="polite">
+        <div class="progress-header">
+          <span id="progressLabel">Loading model...</span>
+          <span id="progressPercent">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <main class="workspace">
+        <!-- Left Column: Knowledge Base -->
+        <section class="panel knowledge-panel" aria-label="Knowledge Base">
+          <div class="panel-header">
+            <h2>1. Knowledge Base</h2>
+            <div class="header-actions">
+              <button id="loadSamplesBtn" class="btn btn-primary btn-sm" type="button">
+                Load Sample Docs
+              </button>
+              <label class="btn btn-secondary btn-sm file-label">
+                Upload .txt/.md
+                <input id="fileInput" type="file" accept=".txt,.md,.markdown,.json" multiple hidden />
+              </label>
+              <button id="clearDocsBtn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+            </div>
+          </div>
+
+          <form id="addDocForm" class="add-doc-form">
+            <input
+              id="docTitleInput"
+              type="text"
+              placeholder="Document title (e.g., Course Notes.md)"
+              maxlength="120"
+              required
+            />
+            <textarea
+              id="docContentInput"
+              rows="4"
+              placeholder="Paste text or documentation here to chunk, embed, and index locally in your browser..."
+              required
+            ></textarea>
+            <div class="form-footer">
+              <div class="chunk-settings">
+                <label>
+                  Chunk
+                  <input id="chunkSizeInput" type="number" min="150" max="1000" step="20" value="420" />
+                </label>
+                <label>
+                  Overlap
+                  <input id="overlapInput" type="number" min="0" max="200" step="10" value="80" />
+                </label>
+                <label>
+                  Top-K
+                  <input id="topKInput" type="number" min="1" max="8" step="1" value="4" />
+                </label>
+              </div>
+              <button id="addDocBtn" class="btn btn-accent btn-sm" type="submit">
+                + Add &amp; Index
+              </button>
+            </div>
+          </form>
+
+          <div class="docs-section">
+            <div class="section-label">
+              <span>Indexed Documents</span>
+              <span class="hint">Data never leaves your browser</span>
+            </div>
+            <ul id="docList" class="doc-list">
+              <li class="empty-state">
+                No documents indexed yet. Click <strong>Load Sample Docs</strong> or upload a file to get started.
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Right Column: RAG Query & Inspector -->
+        <section class="panel query-panel" aria-label="Ask Questions">
+          <div class="panel-header">
+            <h2>2. Ask Your Documents</h2>
+            <div class="mode-switch" role="group" aria-label="Generation mode">
+              <button
+                id="modeExtractiveBtn"
+                class="mode-btn active"
+                type="button"
+                data-mode="extractive"
+                title="Fast grounded synthesis with zero extra model download"
+              >
+                Instant Extractive
+              </button>
+              <button
+                id="modeLlmBtn"
+                class="mode-btn"
+                type="button"
+                data-mode="llm"
+                title="Runs Xenova/flan-t5-small locally in your browser (~77MB cached)"
+              >
+                Local LLM (Flan-T5)
+              </button>
+            </div>
+          </div>
+
+          <form id="queryForm" class="query-form">
+            <input
+              id="queryInput"
+              type="text"
+              placeholder="Ask a question about your indexed documents..."
+              autocomplete="off"
+              required
+            />
+            <button id="askBtn" class="btn btn-primary" type="submit">Ask RAG</button>
+          </form>
+
+          <div id="suggestedQuestions" class="suggestions"></div>
+
+          <div id="answerCard" class="answer-card hidden">
+            <div class="answer-header">
+              <span class="answer-title">Grounded Answer</span>
+              <span id="answerMeta" class="badge badge-neutral"></span>
+            </div>
+            <p id="answerText" class="answer-text"></p>
+            <details class="prompt-inspector">
+              <summary>Inspect Augmented Prompt sent to Generator</summary>
+              <pre id="promptPreview"></pre>
+            </details>
+          </div>
+
+          <div class="retrieval-section">
+            <div class="section-label">
+              <span>Retrieved Context Chunks (Hybrid Semantic + Keyword)</span>
+              <span id="retrievalStats" class="hint"></span>
+            </div>
+            <div id="resultsList" class="results-list">
+              <div class="empty-state">
+                Ask a question to inspect cosine similarity scores, keyword matches, and retrieved passages.
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>
+          Models: <code>Xenova/all-MiniLM-L6-v2</code> (embeddings) &amp;
+          <code>Xenova/flan-t5-small</code> (generation) via Transformers.js
+        </span>
+        <span>Zero backend · Zero API keys · Automated CI/CD on GitHub Pages</span>
+      </footer>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
